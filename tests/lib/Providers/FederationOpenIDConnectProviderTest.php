@@ -357,6 +357,28 @@ class FederationOpenIDConnectProviderTest extends TestCase
         $this->assertArrayNotHasKey('state', $data['fields']);
     }
 
+    /**
+     * A third party initiated login (OIDC Core §4) delivers its login_hint into
+     * the auth source state via the 'oidc:' prefix, which arrives here as an
+     * authorization option. On the POST front channel the OP reads the signed
+     * Request Object, so a parameter missing from that whitelist is dropped
+     * silently — this test is the guard against that.
+     */
+    public function testLoginHintSurvivesIntoTheRequestObject(): void
+    {
+        [$provider] = $this->automaticRegistrationProvider();
+
+        $data = $provider->getAuthorizationFormData([
+            'state' => 'authoauth2|7',
+            'login_hint' => 'student@example.org',
+        ]);
+        [, $payload] = $this->decodeJws($data['fields']['request']);
+
+        $this->assertSame('student@example.org', $payload['login_hint']);
+        // The unsigned form fields stay minimal; the hint travels inside the object.
+        $this->assertArrayNotHasKey('login_hint', $data['fields']);
+    }
+
     public function testRequestObjectHeaderCarriesKidAndOwnTrustChain(): void
     {
         [$provider, $rpKeys] = $this->automaticRegistrationProvider();

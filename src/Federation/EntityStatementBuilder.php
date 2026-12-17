@@ -8,6 +8,8 @@ use DateInterval;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Logger;
+use SimpleSAML\Module;
+use SimpleSAML\Module\authoauth2\Codebooks\RoutesEnum;
 use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmBag;
 use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
@@ -50,6 +52,12 @@ use Symfony\Component\Cache\Psr16Cache;
  *   idTokenSigningAlgs      list (default ['RS256'])
  *   trustMarks              static trust marks, passthrough list of
  *                           {trust_mark_type, trust_mark}
+ *   initiateLogin           optional. When present, this instance accepts third
+ *                           party initiated logins (OpenID Connect Core 1.0 §4)
+ *                           and initiate_login_uri is published in the RP
+ *                           metadata. Sub-keys: uri (published URL, defaults to
+ *                           this module's initiate route), allowedTargets and
+ *                           defaultReturnTo (consumed by the controller).
  *   additionalRpMetadata    raw openid_relying_party claims (snake_case), merged
  *                           over the generated ones; may include jwks or jwks_uri
  *                           for the OIDC client key
@@ -84,6 +92,9 @@ class EntityStatementBuilder
 
     /** @var list<string> */
     private readonly array $idTokenSigningAlgs;
+
+    /** Published initiate_login_uri, or null when third party login is not configured. */
+    private readonly ?string $initiateLoginUri;
 
     /** @var list<array<string, mixed>> */
     private readonly array $trustMarks;
@@ -160,6 +171,9 @@ class EntityStatementBuilder
         $this->tokenEndpointAuthMethod = (string)($config['tokenEndpointAuthMethod'] ?? 'private_key_jwt');
         $idTokenAlgs = self::toStringList($config['idTokenSigningAlgs'] ?? []);
         $this->idTokenSigningAlgs = $idTokenAlgs !== [] ? $idTokenAlgs : ['RS256'];
+        $initiateLogin = $config['initiateLogin'] ?? null;
+        $initiationConfig = is_array($initiateLogin) ? self::toAssocArray($initiateLogin) : null;
+        $this->initiateLoginUri = $initiationConfig === null ? null : self::initiationUri($initiationConfig);
         $this->trustMarks = array_values(array_filter(
             self::toAssocList($config['trustMarks'] ?? []),
             static fn(array $mark): bool => isset($mark['trust_mark_type'], $mark['trust_mark'])
@@ -267,7 +281,40 @@ class EntityStatementBuilder
             // separately configured client key arrives via additionalRpMetadata.
             'jwks' => $this->publicJwks(),
         ];
+        if ($this->initiateLoginUri !== null) {
+            // OpenID Connect Core 1.0 §4: a third party finds the initiation
+            // endpoint through this registration parameter.
+            $metadata[ClaimsEnum::InitiateLoginUri->value] = $this->initiateLoginUri;
+        }
         return array_merge($metadata, $this->additionalRpMetadata);
+    }
+
+    /**
+     * The initiate_login_uri to publish: an explicit one from configuration, or
+     * this module's own initiation route.
+     *
+     * @param array<string, mixed> $initiationConfig
+     * @throws ConfigurationError when a configured uri is not usable
+     */
+    private static function initiationUri(array $initiationConfig): string
+    {
+        $uri = $initiationConfig['uri'] ?? null;
+        if ($uri === null) {
+            $derived = Module::getModuleURL('authoauth2/' . RoutesEnum::InitiateLogin->value);
+            $derivedParts = parse_url($derived);
+            if (($derivedParts['scheme'] ?? '') !== 'https') {
+                Logger::warning('authoauth2: publishing a non-https initiate_login_uri (' . $derived
+                    . '); set the SSP base URL to https, or federation.initiateLogin.uri explicitly');
+            }
+            return $derived;
+        }
+        $parts = is_string($uri) ? parse_url($uri) : false;
+        if ($parts === false || ($parts['scheme'] ?? '') !== 'https' || ($parts['host'] ?? '') === '') {
+            throw new ConfigurationError(
+                'federation.initiateLogin.uri must be an https URL when third party initiated login is configured',
+            );
+        }
+        return $uri;
     }
 
     /**

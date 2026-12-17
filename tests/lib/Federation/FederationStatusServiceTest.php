@@ -59,6 +59,41 @@ class FederationStatusServiceTest extends TestCase
         $this->assertFalse($status['cacheEnabled']);
     }
 
+    public function testLoginInitiationIsReportedAsDisabledByDefault(): void
+    {
+        $status = $this->buildStatus();
+
+        $this->assertFalse($status['loginInitiation']['enabled']);
+        $this->assertSame('', $status['loginInitiation']['uri']);
+        $this->assertSame(0, $status['loginInitiation']['allowedTargetCount']);
+    }
+
+    public function testLoginInitiationSummary(): void
+    {
+        $status = $this->buildStatus(['initiateLogin' => [
+            'uri' => 'https://rp.example.org/module.php/authoauth2/initiate',
+            'allowedTargets' => ['https://app.example.org', 'https://other.example.org/return', 42],
+            'defaultReturnTo' => 'https://rp.example.org/welcome',
+        ]]);
+
+        $summary = $status['loginInitiation'];
+        $this->assertTrue($summary['enabled']);
+        $this->assertSame('https://rp.example.org/module.php/authoauth2/initiate', $summary['uri']);
+        $this->assertSame(2, $summary['allowedTargetCount'], 'junk entries are not counted');
+        $this->assertSame('https://rp.example.org/welcome', $summary['defaultReturnTo']);
+    }
+
+    public function testLoginInitiationSummaryMakesAnAbsentDefaultReturnToVisible(): void
+    {
+        // The endpoint would fail requests that carry no target_link_uri, so the
+        // status page has to show it rather than pretend the config is complete.
+        $status = $this->buildStatus(['initiateLogin' => ['uri' => 'https://rp.example.org/initiate']]);
+
+        $this->assertTrue($status['loginInitiation']['enabled']);
+        $this->assertSame('', $status['loginInitiation']['defaultReturnTo']);
+        $this->assertSame(0, $status['loginInitiation']['allowedTargetCount']);
+    }
+
     public function testKeySummaryOmitsPrivateMaterial(): void
     {
         $status = $this->buildStatus();

@@ -7,6 +7,7 @@ namespace SimpleSAML\Module\authoauth2\Federation;
 use SimpleSAML\Configuration;
 use SimpleSAML\Logger;
 use SimpleSAML\Module;
+use SimpleSAML\Module\authoauth2\Codebooks\RoutesEnum;
 
 /**
  * Read-only overview of this instance's federation setup for the admin status
@@ -67,6 +68,7 @@ class FederationStatusService
                 ?? 'private_key_jwt'),
             'trustMarkCount' => is_array($trustMarks) ? count($trustMarks) : 0,
             'cacheEnabled' => (bool)($this->federationConfig['cache'] ?? true),
+            'loginInitiation' => $this->loginInitiationSummary(),
             'statement' => $this->statementSummary(),
             'authSources' => $this->federationAuthSources(),
         ];
@@ -164,6 +166,36 @@ class FederationStatusService
             ];
         }
         return $found;
+    }
+
+    /**
+     * Whether this instance accepts third party initiated logins (OpenID Connect
+     * Core §4), and what such a request may actually carry: with no allowed
+     * targets configured the endpoint still works, it just refuses every
+     * target_link_uri it is given.
+     *
+     * @return array{enabled: bool, uri: string, allowedTargetCount: int, defaultReturnTo: string}
+     */
+    private function loginInitiationSummary(): array
+    {
+        $initiation = $this->federationConfig['initiateLogin'] ?? null;
+        if (!is_array($initiation)) {
+            return ['enabled' => false, 'uri' => '', 'allowedTargetCount' => 0, 'defaultReturnTo' => ''];
+        }
+
+        $configuredUri = $initiation['uri'] ?? null;
+        $targets = $initiation['allowedTargets'] ?? null;
+        $defaultReturnTo = $initiation['defaultReturnTo'] ?? null;
+
+        return [
+            'enabled' => true,
+            // Same derivation as EntityStatementBuilder publishes.
+            'uri' => is_string($configuredUri) && $configuredUri !== ''
+                ? $configuredUri
+                : Module::getModuleURL('authoauth2/' . RoutesEnum::InitiateLogin->value),
+            'allowedTargetCount' => is_array($targets) ? count(array_filter($targets, 'is_string')) : 0,
+            'defaultReturnTo' => is_string($defaultReturnTo) ? $defaultReturnTo : '',
+        ];
     }
 
     /**

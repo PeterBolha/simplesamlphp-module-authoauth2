@@ -171,6 +171,68 @@ class EntityStatementBuilderTest extends TestCase
         $this->assertSame('Test Org', $statement->getPayload()['organization_name']);
     }
 
+    public function testInitiateLoginUriIsPublishedOnlyWhenLoginInitiationIsConfigured(): void
+    {
+        $without = new EntityStatementBuilder($this->config(), self::REDIRECT_URI, $this->tmpDir . '/cache');
+        $metadata = $without->build()->getMetadata()['openid_relying_party'];
+        $this->assertArrayNotHasKey('initiate_login_uri', $metadata);
+
+        $configured = $this->config(['initiateLogin' => [
+            'uri' => self::ENTITY_ID . '/initiate',
+            'defaultReturnTo' => 'https://app.example.org/home',
+        ]]);
+        $withInitiation = new EntityStatementBuilder($configured, self::REDIRECT_URI, $this->tmpDir . '/cache');
+        $this->assertSame(
+            self::ENTITY_ID . '/initiate',
+            $withInitiation->build()->getMetadata()['openid_relying_party']['initiate_login_uri'] ?? null,
+        );
+    }
+
+    public function testInitiateLoginUriFallsBackToThisModulesInitiationRoute(): void
+    {
+        $builder = new EntityStatementBuilder(
+            $this->config(['initiateLogin' => ['defaultReturnTo' => 'https://app.example.org/home']]),
+            self::REDIRECT_URI,
+            $this->tmpDir . '/cache',
+        );
+
+        $uri = $builder->build()->getMetadata()['openid_relying_party']['initiate_login_uri'] ?? null;
+
+        // Derived from the module URL rather than hardcoded, so it follows
+        // baseurlpath like redirect_uris does.
+        $this->assertIsString($uri);
+        $this->assertStringEndsWith('/module.php/authoauth2/initiate', $uri);
+    }
+
+    public function testConfiguredInitiateLoginUriMustUseHttps(): void
+    {
+        $this->expectException(ConfigurationError::class);
+        $this->expectExceptionMessage('federation.initiateLogin.uri must be an https URL');
+
+        new EntityStatementBuilder(
+            $this->config(['initiateLogin' => ['uri' => 'http://ssp.example.org/module.php/authoauth2/initiate']]),
+            self::REDIRECT_URI,
+            $this->tmpDir . '/cache',
+        );
+    }
+
+    public function testAdditionalRpMetadataStillWinsOverTheDerivedInitiateLoginUri(): void
+    {
+        $config = $this->config([
+            'initiateLogin' => [
+                'uri' => 'https://ssp.example.org/module.php/authoauth2/initiate',
+                'defaultReturnTo' => 'https://app.example.org/home',
+            ],
+            'additionalRpMetadata' => ['initiate_login_uri' => 'https://sso.example.org/login-init'],
+        ]);
+        $builder = new EntityStatementBuilder($config, self::REDIRECT_URI, $this->tmpDir . '/cache');
+
+        $this->assertSame(
+            'https://sso.example.org/login-init',
+            $builder->build()->getMetadata()['openid_relying_party']['initiate_login_uri'],
+        );
+    }
+
     public function testEcKeySigningAndMultipleKeyPublication(): void
     {
         $config = $this->config([

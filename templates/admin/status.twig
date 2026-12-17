@@ -67,6 +67,29 @@
         </table>
     {% endif %}
 
+    <h4>{{ 'Third party initiated login'|trans }}</h4>
+    {% if status.loginInitiation.enabled %}
+        <table class="attributes pure-table pure-table-striped">
+            <tr><th>{{ 'Initiation endpoint'|trans }}</th><td>{{ status.loginInitiation.uri|e }}</td></tr>
+            <tr><th>{{ 'Allowed target prefixes'|trans }}</th>
+                <td>{{ status.loginInitiation.allowedTargetCount }}
+                    {% if status.loginInitiation.allowedTargetCount == 0 %}
+                        <strong>({{ 'any target_link_uri will be rejected'|trans }})</strong>
+                    {% endif %}
+                </td></tr>
+            <tr><th>{{ 'Default return-to URL'|trans }}</th>
+                <td>
+                    {% if status.loginInitiation.defaultReturnTo is not empty %}
+                        {{ status.loginInitiation.defaultReturnTo|e }}
+                    {% else %}
+                        <strong>{{ 'not configured; requests without a target_link_uri will fail'|trans }}</strong>
+                    {% endif %}
+                </td></tr>
+        </table>
+    {% else %}
+        <p>{{ 'This instance does not accept third party initiated logins.'|trans }}</p>
+    {% endif %}
+
     <h4>{{ 'Federation-enabled auth sources'|trans }}</h4>
     {% if status.authSources is not empty %}
         <table class="attributes pure-table pure-table-striped">

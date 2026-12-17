@@ -12,6 +12,7 @@ use SimpleSAML\Module\authoauth2\Controller\Oauth2Controller;
 use SimpleSAML\Module\authoauth2\Controller\OIDCLogoutController;
 use SimpleSAML\Module\authoauth2\Controller\ErrorController;
 use SimpleSAML\Module\authoauth2\Controller\FederationController;
+use SimpleSAML\Module\authoauth2\Controller\InitiateLoginController;
 use SimpleSAML\Module\authoauth2\Controller\Admin\FederationAdminController;
 use SimpleSAML\Module\authoauth2\Controller\Admin\FederationTestController;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
@@ -31,6 +32,9 @@ return function (RoutingConfigurator $routes): void {
         ->controller([ErrorController::class, 'consent']);
     $routes->add(RoutesEnum::EntityConfiguration->name, RoutesEnum::EntityConfiguration->value)
         ->controller([FederationController::class, 'entityConfiguration']);
+    $routes->add(RoutesEnum::InitiateLogin->name, RoutesEnum::InitiateLogin->value)
+        ->controller([InitiateLoginController::class, 'initiate'])
+        ->methods(['GET', 'POST']);
     $routes->add(RoutesEnum::AdminStatus->name, RoutesEnum::AdminStatus->value)
         ->controller([FederationAdminController::class, 'status'])
         ->methods(['GET']);

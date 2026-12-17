@@ -34,6 +34,11 @@ class RoutesEnumTest extends TestCase
         $this->assertEquals('.well-known/openid-federation', RoutesEnum::EntityConfiguration->value);
     }
 
+    public function testInitiateLoginEnum(): void
+    {
+        $this->assertEquals('initiate', RoutesEnum::InitiateLogin->value);
+    }
+
     public function testAdminStatusEnum(): void
     {
         $this->assertEquals('admin/status', RoutesEnum::AdminStatus->value);
@@ -52,6 +57,7 @@ class RoutesEnumTest extends TestCase
             'LoggedOut' => 'loggedout',
             'ConsentError' => 'errors/consent',
             'EntityConfiguration' => '.well-known/openid-federation',
+            'InitiateLogin' => 'initiate',
             'AdminStatus' => 'admin/status',
             'AdminTestTrustChainResolution' => 'admin/test/trust-chain-resolution',
         ];
